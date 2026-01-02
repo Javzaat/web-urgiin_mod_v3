@@ -807,10 +807,15 @@ function renderTree() {
 
   // 1) render cards in tree space
   visibleMembers.forEach((m) => {
-    const card = createFamilyCard(m);
+    const card = createFamilyCard(m); // ⭐ ЭНЭ Л ГОЛ
+
+    // байрлал — хуучнаараа
+    card.style.left = m.x - CARD_W / 2 + "px";
+    card.style.top  = m.y - CARD_H / 2 + "px";
+
+    nodesLayer.appendChild(card);
     card.style.left = m.x - CARD_W / 2 + "px";
     card.style.top = m.y - CARD_H / 2 + "px";
-    nodesLayer.appendChild(card);
   });
 
   requestAnimationFrame(() => {
@@ -862,110 +867,36 @@ function renderTree() {
 
 // ================== CARD COMPONENT ==================
 function createFamilyCard(member) {
-  const card = document.createElement("div");
-  card.className = "family-card";
+  const card = document.createElement("family-card");
+
+  card.classList.add("family-card");
   card.dataset.id = member.id;
+
   if (member.sex === "male") card.classList.add("male");
   else if (member.sex === "female") card.classList.add("female");
   if (member.collapseUp) card.classList.add("collapse-up");
 
-  /* ================= BUTTONS ================= */
+  card.member = member; // ⭐ Web Component render
 
-  // Collapse up
-  const btnUp = document.createElement("button");
-  btnUp.className = "node-btn node-btn-up";
-  btnUp.setAttribute("aria-label", "Дээш талын мөчир нугалах");
-  const tri = document.createElement("span");
-  tri.className = "triangle-up";
-  btnUp.appendChild(tri);
-
-  // Add (+)
-  const btnAdd = document.createElement("button");
-  btnAdd.className = "node-btn node-btn-add";
-  btnAdd.setAttribute("aria-label", "Шинэ хүн/харилцаа");
-
-  /* ================= ADD MENU ================= */
-
-  const menu = document.createElement("div");
-  menu.addEventListener("click", (e) => {
-    e.stopPropagation();
+  // ✅ + товчны event (family-card.js → CustomEvent)
+  card.addEventListener("add-click", (e) => {
+    const { card } = e.detail;
+    const menu = card.querySelector(".add-menu");
+    toggleMenu(menu, card);
   });
-  menu.className = "add-menu hidden";
 
-  const makeBtn = (text, cls = "add-pill") => {
-    const b = document.createElement("button");
-    b.className = cls;
-    b.textContent = text;
-    return b;
-  };
-
-  const btnFather = makeBtn("Эцэг нэмэх");
-  const btnMother = makeBtn("Эх нэмэх");
-  const btnSpouse = makeBtn("Хань нэмэх");
-  const btnChild = makeBtn("Хүүхэд нэмэх");
-  const btnDetail = makeBtn("Дэлгэрэнгүй мэдээлэл");
-  const btnEdit = makeBtn("Мэдээлэл засах");
-  const btnDelete = makeBtn("Устгах", "add-pill danger");
-
-  menu.append(
-    btnFather,
-    btnMother,
-    btnSpouse,
-    btnChild,
-    btnDetail,
-    btnEdit,
-    btnDelete
-  );
-
-  /* ================= AVATAR ================= */
-
-  const avatarWrap = document.createElement("div");
-  avatarWrap.className = "card-avatar";
-
-  const avatarCircle = document.createElement("div");
-  avatarCircle.className = "avatar-circle";
-
-  if (member.photoUrl) {
-    const img = document.createElement("img");
-    img.src = member.photoUrl;
-    img.alt = member.name || "Профайл зураг";
-    img.className = "avatar-img";
-    avatarCircle.appendChild(img);
-  } else {
-    const icon = document.createElement("span");
-    icon.className = "avatar-icon";
-    avatarCircle.appendChild(icon);
-  }
-
-  avatarWrap.appendChild(avatarCircle);
-
-  /* ================= NAME / AGE ================= */
-
-  const nameBox = document.createElement("div");
-  nameBox.className = "card-name";
-
-  const full = document.createElement("div");
-  full.className = "fullname";
-  full.textContent = member.name || "Нэр тодорхойгүй";
-  nameBox.appendChild(full);
-
-  if (member.age) {
-    const ageEl = document.createElement("div");
-    ageEl.className = "card-age";
-    ageEl.textContent = member.age + " настай";
-    nameBox.appendChild(ageEl);
-  }
-
-  /* ================= COMPOSE ================= */
-
-  card.append(btnUp, btnAdd, menu, avatarWrap, nameBox);
-
-  /* ================= CLICK LOGIC ================= */
+  /* ================= CARD CLICK LOGIC ================= */
 
   let clickTimer = null;
 
-  // SINGLE CLICK → edit (delay)
+  // SINGLE CLICK → edit
   card.addEventListener("click", (e) => {
+    if (
+      e.target.closest(".node-btn") ||
+      e.target.closest(".add-menu") ||
+      e.target.closest("button")
+    ) return;
+
     e.stopPropagation();
     if (clickTimer) clearTimeout(clickTimer);
 
@@ -985,7 +916,7 @@ function createFamilyCard(member) {
     openProfileView(member);
   });
 
-  // MOBILE DOUBLE TAP → profile
+  // MOBILE DOUBLE TAP
   let lastTap = 0;
   card.addEventListener("touchend", () => {
     const now = Date.now();
@@ -997,79 +928,6 @@ function createFamilyCard(member) {
       openProfileView(member);
     }
     lastTap = now;
-  });
-
-  /* ================= MENU ACTIONS ================= */
-
-  btnAdd.addEventListener("click", (e) => {
-    e.stopPropagation();
-    toggleMenu(menu, card);
-  });
-
-  btnFather.onclick = (e) => {
-    e.stopPropagation();
-    openPersonModal("add-father", member, {
-      sex: "male",
-      name: "Эцэг",
-      photoUrl: "img/profileman.avif",
-    });
-    closeAllMenus();
-  };
-
-  btnMother.onclick = (e) => {
-    e.stopPropagation();
-    openPersonModal("add-mother", member, {
-      sex: "female",
-      name: "Эх",
-      photoUrl: "img/profilewoman.jpg",
-    });
-    closeAllMenus();
-  };
-
-  btnSpouse.onclick = (e) => {
-    e.stopPropagation();
-    openPersonModal("add-spouse", member, {
-      name: "Хань",
-      sex: "", // ❌ preset sex БАЙХГҮЙ
-      photoUrl: "", // ❌ preset зураг БАЙХГҮЙ
-    });
-    closeAllMenus();
-  };
-
-  btnChild.onclick = (e) => {
-    e.stopPropagation();
-    openPersonModal("add-child", member, {
-      name: "Хүүхэд",
-      photoUrl: "img/profileson.jpg",
-    });
-    closeAllMenus();
-  };
-
-  btnDetail.onclick = (e) => {
-    e.stopPropagation();
-    openProfileView(member);
-    closeAllMenus();
-  };
-
-  btnEdit.onclick = (e) => {
-    e.stopPropagation();
-    openPersonModal("edit", member);
-    closeAllMenus();
-  };
-
-  btnDelete.onclick = (e) => {
-    e.stopPropagation();
-    openDeleteConfirm(member); // ⭐ modal нээнэ
-    closeAllMenus();
-  };
-
-  /* ================= COLLAPSE ================= */
-
-  btnUp.addEventListener("click", (e) => {
-    e.stopPropagation();
-    member.collapseUp = !member.collapseUp;
-    scheduleRender();
-    saveTreeToDB();
   });
 
   return card;
@@ -1102,27 +960,96 @@ function toggleMenu(menu, card) {
   if (menu.parentElement !== document.body) {
     document.body.appendChild(menu);
   }
+  menu.onclick = (e) => e.stopPropagation(); // ⭐ ЭНЭ Л АЛХАМ 1
 
-  // эхлээд харагддаг болгоно
   menu.classList.remove("hidden");
 
-  // 🔥 ДАРАА нь хэмжинэ
+  // ===== POSITION =====
   const cardRect = card.getBoundingClientRect();
   const menuRect = menu.getBoundingClientRect();
 
   let top = cardRect.top - menuRect.height - 8;
   let left = cardRect.right - menuRect.width;
 
-  // дээр багтахгүй бол доор
-  if (top < 8) {
-    top = cardRect.bottom + 8;
-  }
-
-  // дэлгэцээс гарахгүй
+  if (top < 8) top = cardRect.bottom + 8;
   left = Math.max(8, Math.min(left, window.innerWidth - menuRect.width - 8));
 
   menu.style.top = `${top}px`;
   menu.style.left = `${left}px`;
+
+  // ===== 🔥 RE-BIND MENU ACTIONS HERE =====
+  const memberId = Number(card.dataset.id);
+  const member = findMember(memberId);
+  if (!member) return;
+
+  const buttons = menu.querySelectorAll("button");
+
+  const [
+    btnFather,
+    btnMother,
+    btnSpouse,
+    btnChild,
+    btnDetail,
+    btnEdit,
+    btnDelete,
+  ] = buttons;
+
+  btnFather.onclick = (e) => {
+    e.stopPropagation();
+    openPersonModal("add-father", member, {
+      sex: "male",
+      name: "Эцэг",
+      photoUrl: "img/profileman.avif",
+    });
+    closeAllMenus();
+  };
+
+  btnMother.onclick = (e) => {
+    e.stopPropagation();
+    openPersonModal("add-mother", member, {
+      sex: "female",
+      name: "Эх",
+      photoUrl: "img/profilewoman.jpg",
+    });
+    closeAllMenus();
+  };
+
+  btnSpouse.onclick = (e) => {
+    e.stopPropagation();
+    openPersonModal("add-spouse", member, {
+      name: "Хань",
+      sex: "",
+      photoUrl: "",
+    });
+    closeAllMenus();
+  };
+
+  btnChild.onclick = (e) => {
+    e.stopPropagation();
+    openPersonModal("add-child", member, {
+      name: "Хүүхэд",
+      photoUrl: "img/profileson.jpg",
+    });
+    closeAllMenus();
+  };
+
+  btnDetail.onclick = (e) => {
+    e.stopPropagation();
+    openProfileView(member);
+    closeAllMenus();
+  };
+
+  btnEdit.onclick = (e) => {
+    e.stopPropagation();
+    openPersonModal("edit", member);
+    closeAllMenus();
+  };
+
+  btnDelete.onclick = (e) => {
+    e.stopPropagation();
+    openDeleteConfirm(member);
+    closeAllMenus();
+  };
 }
 
 function closeAllMenus() {
